@@ -44,10 +44,11 @@ public class TravelPlanService {
     }
 
     @Transactional
-    public TravelPlanResponse create(TravelPlanCreateRequest req){
+    public TravelPlanResponse create(UUID id, TravelPlanCreateRequest req){
         checkDates(req.startDate(), req.endDate());
 
         TravelPlan plan = new TravelPlan();
+        plan.setId(id);
         plan.setTitle(req.title().trim());
         plan.setDescription(req.description());
         plan.setStartDate(req.startDate());

@@ -1,6 +1,7 @@
 package com.traveler.traveler_api.entity;
 
 import jakarta.persistence.*;
+import org.springframework.data.domain.Persistable;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -11,9 +12,8 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "travel_plans")
-public class TravelPlan {
+public class TravelPlan implements Persistable<UUID> {
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
     @Column(nullable = false, length = 200)
@@ -47,6 +47,22 @@ public class TravelPlan {
     @OrderBy("visitOrder ASC")
     private List<Location> locations = new ArrayList<>();
 
+    // The id is assigned by the application (it defines the shard), so Spring Data
+    // must not treat an entity with an id as an existing one: isNew() tells it.
+    @Transient
+    private boolean newEntity = true;
+
+    @PostLoad
+    @PostPersist
+    void markNotNew(){
+        newEntity = false;
+    }
+
+    @Override
+    public boolean isNew(){
+        return newEntity;
+    }
+
     @PrePersist
     void onCreate(){
         if (version == null) {
@@ -70,6 +86,7 @@ public class TravelPlan {
         this.endDate = endDate;
     }
 
+    @Override
     public UUID getId() {
         return id;
     }

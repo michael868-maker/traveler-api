@@ -1,138 +1,101 @@
 name: traveler
 
+# Common settings of the four shard nodes postgres_00..postgres_03.
+# Each node holds 4 of the 16 shard databases (db_0..db_f), the list is in SHARD_DBS.
+# On the first start db/sharding/init_shards.sh creates these databases and
+# applies db/migrations to each of them.
+# wal_level=logical is needed later for moving databases between nodes (rebalancing).
+x-shard-node: &shard-node
+  image: postgres:16-alpine
+  restart: unless-stopped
+  command:
+    - "postgres"
+    - "-c"
+    - "listen_addresses=*"
+    - "-c"
+    - "wal_level=logical"
+    - "-c"
+    - "max_wal_senders=20"
+    - "-c"
+    - "max_replication_slots=20"
+    - "-c"
+    - "password_encryption=scram-sha-256"
+  networks:
+    - traveler_network
+  healthcheck:
+    # -h 127.0.0.1: TCP is opened only after init scripts have finished
+    test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d postgres"]
+    interval: 5s
+    timeout: 5s
+    retries: 10
+    start_period: 20s
+  deploy:
+    resources:
+      limits:
+        cpus: "1.0"
+        memory: 512M
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
 services:
-  # PostgreSQL master: the application reads and writes here.
-  # wal_level=replica is enough for physical (streaming) replication;
-  # on the first start 500_orchestrate.sh applies migrations and creates repuser.
-  db:
-    image: postgres:16-alpine
-    container_name: traveler_db
-    restart: unless-stopped
+  postgres_00:
+    <<: *shard-node
+    container_name: traveler_postgres_00
     environment:
-      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_DB: postgres
       POSTGRES_USER: ${DB_USER}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
-      REPL_USER: ${REPL_USER}
-      REPL_PASSWORD: ${REPL_PASSWORD}
-    command:
-      - "postgres"
-      - "-c"
-      - "listen_addresses=*"
-      - "-c"
-      - "wal_level=replica"
-      - "-c"
-      - "max_wal_senders=10"
-      - "-c"
-      - "max_replication_slots=10"
-      - "-c"
-      - "password_encryption=scram-sha-256"
-      - "-c"
-      - "log_connections=on"
+      SHARD_DBS: "db_0 db_1 db_2 db_3"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata_00:/var/lib/postgresql/data
       - ./db/migrations:/docker-entrypoint-migrations:ro
-      - ./db/replications/publisher:/docker-entrypoint-replications:ro
-      - ./db/replications/common:/docker-entrypoint-initdb.d:ro
-    networks:
-      - traveler_network
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-      start_period: 10s
-    deploy:
-      resources:
-        limits:
-          cpus: "2.0"
-          memory: 1G
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+      - ./db/sharding:/docker-entrypoint-initdb.d:ro
 
-  # PostgreSQL physical replica (hot standby): on the first start clones the
-  # master with pg_basebackup, then continuously replays its WAL.
-  # Read-only; schema changes (DDL) are replicated automatically.
-  db_replica:
-    image: postgres:16-alpine
-    container_name: traveler_db_replica
-    restart: unless-stopped
+  postgres_01:
+    <<: *shard-node
+    container_name: traveler_postgres_01
     environment:
-      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_DB: postgres
       POSTGRES_USER: ${DB_USER}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
-      REPL_USER: ${REPL_USER}
-      REPL_PASSWORD: ${REPL_PASSWORD}
-      REPLICA_NAME: replica1
-    entrypoint: ["bash", "/docker-entrypoint-standby/init_standby.sh"]
+      SHARD_DBS: "db_4 db_5 db_6 db_7"
     volumes:
-      - pgdata_replica:/var/lib/postgresql/data
-      - ./db/replications/standby:/docker-entrypoint-standby:ro
-    depends_on:
-      db:
-        condition: service_healthy
-    networks:
-      - traveler_network
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-      start_period: 30s
-    deploy:
-      resources:
-        limits:
-          cpus: "2.0"
-          memory: 1G
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+      - pgdata_01:/var/lib/postgresql/data
+      - ./db/migrations:/docker-entrypoint-migrations:ro
+      - ./db/sharding:/docker-entrypoint-initdb.d:ro
 
-  # Second physical replica (hot standby): same setup as db_replica,
-  # its own data volume, replication slot and application_name.
-  db_replica2:
-    image: postgres:16-alpine
-    container_name: traveler_db_replica2
-    restart: unless-stopped
+  postgres_02:
+    <<: *shard-node
+    container_name: traveler_postgres_02
     environment:
-      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_DB: postgres
       POSTGRES_USER: ${DB_USER}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
-      REPL_USER: ${REPL_USER}
-      REPL_PASSWORD: ${REPL_PASSWORD}
-      REPLICA_NAME: replica2
-    entrypoint: ["bash", "/docker-entrypoint-standby/init_standby.sh"]
+      SHARD_DBS: "db_8 db_9 db_a db_b"
     volumes:
-      - pgdata_replica2:/var/lib/postgresql/data
-      - ./db/replications/standby:/docker-entrypoint-standby:ro
-    depends_on:
-      db:
-        condition: service_healthy
-    networks:
-      - traveler_network
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-      start_period: 30s
-    deploy:
-      resources:
-        limits:
-          cpus: "2.0"
-          memory: 1G
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+      - pgdata_02:/var/lib/postgresql/data
+      - ./db/migrations:/docker-entrypoint-migrations:ro
+      - ./db/sharding:/docker-entrypoint-initdb.d:ro
 
-  # Spring Boot REST API (TravelerAPI): works with the master only.
-  # Starts only after the master database reports healthy.
+  postgres_03:
+    <<: *shard-node
+    container_name: traveler_postgres_03
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      SHARD_DBS: "db_c db_d db_e db_f"
+    volumes:
+      - pgdata_03:/var/lib/postgresql/data
+      - ./db/migrations:/docker-entrypoint-migrations:ro
+      - ./db/sharding:/docker-entrypoint-initdb.d:ro
+
+  # Spring Boot REST API (TravelerAPI): routes every request to one of the
+  # 16 shard databases by the last character of the travel plan id.
+  # Connection strings of all shards are in shards/mapping.json.
   web:
     build:
       context: .
@@ -141,14 +104,22 @@ services:
     container_name: traveler_api
     restart: unless-stopped
     environment:
-      DB_URL: jdbc:postgresql://${DB_HOST:-db}:5432/${DB_NAME}
       DB_USER: ${DB_USER}
       DB_PASSWORD: ${DB_PASSWORD}
+      SHARD_MAPPING_FILE: /app/shards/mapping.json
       APP_CACHE_PLANS_ENABLED: ${CACHE_ENABLED:-false}
+    volumes:
+      - ./shards:/app/shards:ro
     ports:
       - "127.0.0.1:${APP_PORT:-8080}:8080"
     depends_on:
-      db:
+      postgres_00:
+        condition: service_healthy
+      postgres_01:
+        condition: service_healthy
+      postgres_02:
+        condition: service_healthy
+      postgres_03:
         condition: service_healthy
     networks:
       - traveler_network
@@ -175,10 +146,11 @@ services:
         max-file: "3"
 
 volumes:
-  # Named volumes: master and replicas keep their data separately
-  pgdata:
-  pgdata_replica:
-  pgdata_replica2:
+  # One data volume per shard node
+  pgdata_00:
+  pgdata_01:
+  pgdata_02:
+  pgdata_03:
 
 networks:
   traveler_network:

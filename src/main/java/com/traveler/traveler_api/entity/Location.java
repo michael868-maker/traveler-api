@@ -1,6 +1,7 @@
 package com.traveler.traveler_api.entity;
 
 import jakarta.persistence.*;
+import org.springframework.data.domain.Persistable;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
@@ -8,9 +9,8 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "locations")
-public class Location {
+public class Location implements Persistable<UUID> {
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -44,6 +44,22 @@ public class Location {
     @Column(name = "created_at", updatable = false)
     private OffsetDateTime createdAt;
 
+    // The id is assigned by the application (it defines the shard), so Spring Data
+    // must not treat an entity with an id as an existing one: isNew() tells it.
+    @Transient
+    private boolean newEntity = true;
+
+    @PostLoad
+    @PostPersist
+    void markNotNew(){
+        newEntity = false;
+    }
+
+    @Override
+    public boolean isNew(){
+        return newEntity;
+    }
+
     @PrePersist
     void onCreate(){
         if (version == null) {
@@ -60,6 +76,7 @@ public class Location {
         this.name = name;
     }
 
+    @Override
     public UUID getId() {
         return id;
     }

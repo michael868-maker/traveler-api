@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import com.traveler.traveler_api.exception.NotFoundException;
 import com.traveler.traveler_api.repository.LocationRepository;
 import com.traveler.traveler_api.repository.TravelPlanRepository;
+import com.traveler.traveler_api.shard.ShardKey;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,6 +46,8 @@ public class LocationService {
         int nextOrder = locationRepository.findMaxVisitOrder(planId) + 1;
 
         Location location = new Location();
+        // same last character as the plan id: the location stays in the plan's shard
+        location.setId(ShardKey.newIdInShardOf(planId));
         location.setTravelPlan(plan);
         location.setName(req.name().trim());
         location.setAddress(req.address());

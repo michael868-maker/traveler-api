@@ -51,7 +51,7 @@ jobs:
       - name: Start application
         run: |
           nohup java -Duser.timezone=UTC -jar target/traveler-api-*.jar \
-            --spring.datasource.url=jdbc:postgresql://localhost:5432/traveler \
+            --app.shards.mapping-file=shards/mapping-single.json \
             --spring.datasource.username=postgres \
             --spring.datasource.password=postgres \
             > app.log 2>&1 &

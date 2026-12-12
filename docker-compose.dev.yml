@@ -1,6 +1,16 @@
-# Development overrides: open the DB port for debugging tools (pgAdmin, psql).
+# Development overrides: open the shard nodes' ports for debugging tools
+# (psql, pgAdmin) and for running the API from IntelliJ with shards/mapping-local.json.
 # Usage: docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
 services:
-  db:
+  postgres_00:
     ports:
       - "127.0.0.1:5433:5432"
+  postgres_01:
+    ports:
+      - "127.0.0.1:5434:5432"
+  postgres_02:
+    ports:
+      - "127.0.0.1:5435:5432"
+  postgres_03:
+    ports:
+      - "127.0.0.1:5436:5432"

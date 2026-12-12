@@ -1,5 +1,7 @@
 package com.traveler.traveler_api.controller;
 
+import com.traveler.traveler_api.shard.ShardContext;
+import com.traveler.traveler_api.shard.ShardMapping;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -19,36 +21,42 @@ public class HealthController {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    // Healthy only if all 16 shard databases answer
     @GetMapping("/health")
     public ResponseEntity<Map<String, Object>> health(){
-        Map<String, Object> database = new LinkedHashMap<>();
-        boolean healthy;
+        Map<String, Object> shards = new LinkedHashMap<>();
+        boolean healthy = true;
         long start = System.currentTimeMillis();
         try {
-            jdbcTemplate.queryForObject("SELECT 1", Integer.class);
-            healthy = true;
-        } catch (Exception e) {
-            healthy = false;
+            for (char key : ShardMapping.KEYS.toCharArray()) {
+                ShardContext.set(String.valueOf(key));
+                try {
+                    jdbcTemplate.queryForObject("SELECT 1", Integer.class);
+                    shards.put(String.valueOf(key), "up");
+                } catch (Exception e) {
+                    shards.put(String.valueOf(key), "down");
+                    healthy = false;
+                }
+            }
+        } finally {
+            ShardContext.clear();
         }
         long responseTime = System.currentTimeMillis() - start;
 
-        Map<String, Object> body = new LinkedHashMap<>();
-        if (healthy) {
-            database.put("status", "healthy");
-            body.put("status", "healthy");
-        } else {
-            database.put("status", "unhealthy");
-            body.put("status", "unhealthy");
-        }
+        Map<String, Object> database = new LinkedHashMap<>();
+        database.put("status", healthy ? "healthy" : "unhealthy");
         database.put("responseTime", responseTime);
+        database.put("shards", shards);
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", healthy ? "healthy" : "unhealthy");
         body.put("timestamp", OffsetDateTime.now().toString());
         body.put("uptime", ManagementFactory.getRuntimeMXBean().getUptime());
         body.put("database", database);
 
         if (healthy) {
             return ResponseEntity.ok(body);
-        } else {
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(body);
         }
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(body);
     }
 }
