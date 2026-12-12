@@ -20,6 +20,9 @@ x-shard-node: &shard-node
     - "max_replication_slots=20"
     - "-c"
     - "password_encryption=scram-sha-256"
+    - "-c"
+    # needed by tools/shard-sql.sh (two-phase commit over 16 databases)
+    - "max_prepared_transactions=20"
   networks:
     - traveler_network
   healthcheck:
@@ -144,6 +147,22 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+  # Command-line tools (not started by "docker compose up"):
+  #   docker compose run --rm tools tools/shard-sql.sh <file.sql>
+  # The project folder is mounted to /work, so paths are relative to the project root.
+  tools:
+    image: postgres:16-alpine
+    profiles: ["tools"]
+    entrypoint: ["bash"]
+    working_dir: /work
+    environment:
+      PGUSER: ${DB_USER}
+      PGPASSWORD: ${DB_PASSWORD}
+    volumes:
+      - ./:/work
+    networks:
+      - traveler_network
 
 volumes:
   # One data volume per shard node
