@@ -1,5 +1,6 @@
 package com.traveler.traveler_api.exception;
 
+import com.traveler.traveler_api.shard.ShardRouter;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.dao.ConcurrencyFailureException;
 
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,6 +20,12 @@ import java.util.Map;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    private final ShardRouter shardRouter;
+
+    public GlobalExceptionHandler(ShardRouter shardRouter){
+        this.shardRouter = shardRouter;
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, Object>> handleValidation(MethodArgumentNotValidException ex){
         List<String> details = new ArrayList<>();
@@ -71,7 +79,31 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleOther(Exception ex){
+        // The shard was moved to another node: the old database signals it
+        // (tables renamed / connection terminated). Re-read the mapping file.
+        if (isShardMovedError(ex)) {
+            List<String> moved = shardRouter.reload();
+            String what = moved.isEmpty() ? "Shard database is being moved" : "Shard " + moved + " was moved to another node";
+            return buildError(HttpStatus.SERVICE_UNAVAILABLE, what + ", mapping reloaded, please retry");
+        }
         return buildError(HttpStatus.INTERNAL_SERVER_ERROR, "Internal server error");
+    }
+
+    // 42P01 - relation does not exist (tables of the old shard database renamed),
+    // 57P01 - connection terminated by the administrator (shard-move.sh)
+    private static boolean isShardMovedError(Throwable ex){
+        for (Throwable t = ex; t != null; t = t.getCause()) {
+            if (t instanceof SQLException se) {
+                String state = se.getSQLState();
+                if ("42P01".equals(state) || "57P01".equals(state)) {
+                    return true;
+                }
+            }
+            if (t.getCause() == t) {
+                break;
+            }
+        }
+        return false;
     }
 
     private ResponseEntity<Map<String, Object>> buildError(HttpStatus status, String message){
