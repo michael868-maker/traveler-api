@@ -41,7 +41,7 @@ jobs:
       - name: Create database schema
         env:
           PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d traveler -v ON_ERROR_STOP=1 -f docs/schema.sql
+        run: for f in db/migrations/*.sql; do psql -h localhost -U postgres -d traveler -v ON_ERROR_STOP=1 -f "$f"; done
 
       - name: Build application
         run: |

@@ -6,10 +6,10 @@ import org.springframework.data.domain.Persistable;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.UUID;
 
+// Lab 8: locations of the plan are kept in the JSONB column travel_plans.locations
+// and are read/changed through LocationJsonRepository (not mapped here).
 @Entity
 @Table(name = "travel_plans")
 public class TravelPlan implements Persistable<UUID> {
@@ -42,10 +42,6 @@ public class TravelPlan implements Persistable<UUID> {
 
     @Column(name = "updated_at")
     private OffsetDateTime updatedAt;
-
-    @OneToMany(mappedBy = "travelPlan")
-    @OrderBy("visitOrder ASC")
-    private List<Location> locations = new ArrayList<>();
 
     // The id is assigned by the application (it defines the shard), so Spring Data
     // must not treat an entity with an id as an existing one: isNew() tells it.
@@ -167,11 +163,4 @@ public class TravelPlan implements Persistable<UUID> {
         this.updatedAt = updatedAt;
     }
 
-    public List<Location> getLocations() {
-        return locations;
-    }
-
-    public void setLocations(List<Location> locations) {
-        this.locations = locations;
-    }
 }

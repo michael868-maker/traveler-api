@@ -47,7 +47,7 @@ public class ShardStatsController {
             for (char key : ShardMapping.KEYS.toCharArray()) {
                 ShardContext.set(String.valueOf(key));
                 Long plans = jdbcTemplate.queryForObject("SELECT count(*) FROM travel_plans", Long.class);
-                Long locations = jdbcTemplate.queryForObject("SELECT count(*) FROM locations", Long.class);
+                Long locations = jdbcTemplate.queryForObject("SELECT COALESCE(sum(jsonb_array_length(locations)), 0) FROM travel_plans", Long.class);
                 Map<String, Object> shard = new LinkedHashMap<>();
                 shard.put("url", urls.get(String.valueOf(key)));
                 shard.put("plans", plans);

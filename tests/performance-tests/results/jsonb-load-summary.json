@@ -1,0 +1,309 @@
+{
+    "metrics": {
+        "http_req_connecting": {
+            "med": 0,
+            "max": 1.826,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0.009166053481694197,
+            "min": 0
+        },
+        "iterations": {
+            "count": 8150,
+            "rate": 6.734062461013057
+        },
+        "http_req_failed": {
+            "fails": 66864,
+            "passes": 0,
+            "thresholds": {
+                "rate<0.01": false
+            },
+            "value": 0
+        },
+        "http_req_sending": {
+            "med": 0,
+            "max": 3.1264,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0.01364344639866,
+            "min": 0
+        },
+        "http_req_waiting": {
+            "avg": 9.494916369047614,
+            "min": 1.0963,
+            "med": 7.4445,
+            "max": 861.6448,
+            "p(90)": 11.92327000000001,
+            "p(95)": 23.202964999999992
+        },
+        "http_reqs": {
+            "count": 66864,
+            "rate": 55.247405201616814
+        },
+        "api_errors": {
+            "passes": 0,
+            "fails": 66864,
+            "value": 0
+        },
+        "http_req_duration{expected_response:true}": {
+            "p(95)": 23.384594999999997,
+            "avg": 9.77618698402724,
+            "min": 1.5178,
+            "med": 7.53625,
+            "max": 863.7295,
+            "p(90)": 12.037970000000001
+        },
+        "http_req_blocked": {
+            "min": 0,
+            "med": 0,
+            "max": 10.3291,
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0.011964728403924383
+        },
+        "checks": {
+            "passes": 216892,
+            "fails": 0,
+            "thresholds": {
+                "rate>0.95": false
+            },
+            "value": 1
+        },
+        "http_req_duration": {
+            "med": 7.53625,
+            "max": 863.7295,
+            "p(90)": 12.037970000000001,
+            "p(95)": 23.384594999999997,
+            "avg": 9.77618698402724,
+            "min": 1.5178,
+            "thresholds": {
+                "p(99)<2000": false
+            }
+        },
+        "data_sent": {
+            "count": 17342180,
+            "rate": 14329.242126396493
+        },
+        "data_received": {
+            "count": 493563849,
+            "rate": 407814.6978728855
+        },
+        "http_req_duration{type:write}": {
+            "min": 3.3217,
+            "med": 8.0473,
+            "max": 863.7295,
+            "p(90)": 12.07804,
+            "p(95)": 18.45349499999999,
+            "avg": 10.108442355828263,
+            "thresholds": {
+                "p(95)<1000": false
+            }
+        },
+        "http_req_failed{phase:peak}": {
+            "passes": 0,
+            "fails": 44162,
+            "thresholds": {
+                "rate<0.01": false
+            },
+            "value": 0
+        },
+        "http_req_duration{type:read}": {
+            "p(90)": 9.494900000000007,
+            "p(95)": 50.80635499999999,
+            "avg": 8.871751018704135,
+            "min": 1.5178,
+            "med": 3.7023,
+            "max": 737.9019,
+            "thresholds": {
+                "p(95)<500": false
+            }
+        },
+        "iteration_duration": {
+            "avg": 11139.010926147239,
+            "min": 8008.2586,
+            "med": 11065.23295,
+            "max": 15717.4427,
+            "p(90)": 12611.93801,
+            "p(95)": 13099.788335
+        },
+        "http_req_duration{phase:peak}": {
+            "avg": 10.472774228975071,
+            "min": 1.5178,
+            "med": 7.6272,
+            "max": 863.7295,
+            "p(90)": 13.313240000000002,
+            "p(95)": 29.741149999999962,
+            "thresholds": {
+                "avg<500": false,
+                "p(95)<1000": false
+            }
+        },
+        "http_req_tls_handshaking": {
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0,
+            "p(90)": 0,
+            "p(95)": 0
+        },
+        "http_req_receiving": {
+            "avg": 0.26762716858100016,
+            "min": 0,
+            "med": 0,
+            "max": 64.5279,
+            "p(90)": 0.5466,
+            "p(95)": 0.5736
+        },
+        "vus": {
+            "max": 100,
+            "value": 1,
+            "min": 1
+        },
+        "vus_max": {
+            "value": 100,
+            "min": 100,
+            "max": 100
+        }
+    },
+    "root_group": {
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {},
+        "checks": {
+            "status is one of [201]": {
+                "fails": 0,
+                "name": "status is one of [201]",
+                "path": "::status is one of [201]",
+                "id": "2a219a6a04c3f44575538827722fde17",
+                "passes": 24450
+            },
+            "plan created successfully": {
+                "fails": 0,
+                "name": "plan created successfully",
+                "path": "::plan created successfully",
+                "id": "4430347fee6588434e2fa48273edd9d6",
+                "passes": 8150
+            },
+            "plan has valid UUID": {
+                "fails": 0,
+                "name": "plan has valid UUID",
+                "path": "::plan has valid UUID",
+                "id": "f5060b2b3d1e1fd675333565f1b4e5bc",
+                "passes": 8150
+            },
+            "plan has version 1": {
+                "passes": 8150,
+                "fails": 0,
+                "name": "plan has version 1",
+                "path": "::plan has version 1",
+                "id": "e4195d6a24537805be211a70d7bbb0c5"
+            },
+            "location created successfully": {
+                "fails": 0,
+                "name": "location created successfully",
+                "path": "::location created successfully",
+                "id": "33e38e97d48b4bb650f31ed6a2a0e431",
+                "passes": 16300
+            },
+            "location has visit_order": {
+                "id": "c766315f8945f2dfceba5a55f57f68fb",
+                "passes": 16300,
+                "fails": 0,
+                "name": "location has visit_order",
+                "path": "::location has visit_order"
+            },
+            "location linked to plan": {
+                "name": "location linked to plan",
+                "path": "::location linked to plan",
+                "id": "00df35c0d899cbb7ac89004d9b542636",
+                "passes": 16300,
+                "fails": 0
+            },
+            "status is one of [200]": {
+                "passes": 17964,
+                "fails": 0,
+                "name": "status is one of [200]",
+                "path": "::status is one of [200]",
+                "id": "4cc9cf26dabd60fd28bb0650b836626a"
+            },
+            "plan retrieved successfully": {
+                "name": "plan retrieved successfully",
+                "path": "::plan retrieved successfully",
+                "id": "996db80bc0a4bccb60a158875d56d286",
+                "passes": 16300,
+                "fails": 0
+            },
+            "plan has locations array": {
+                "name": "plan has locations array",
+                "path": "::plan has locations array",
+                "id": "60a681aa9f87f72dbd82284f192cd2fe",
+                "passes": 16300,
+                "fails": 0
+            },
+            "status is one of [200,409]": {
+                "fails": 0,
+                "name": "status is one of [200,409]",
+                "path": "::status is one of [200,409]",
+                "id": "852c0f8467a8c1debe4684e8a9f00bad",
+                "passes": 16300
+            },
+            "plan updated successfully": {
+                "name": "plan updated successfully",
+                "path": "::plan updated successfully",
+                "id": "2a8011a0230cc8fa757089fd90ed81fc",
+                "passes": 8150,
+                "fails": 0
+            },
+            "version incremented": {
+                "path": "::version incremented",
+                "id": "fb675b3b7988b8d6d0abbac9ae2f933f",
+                "passes": 8150,
+                "fails": 0,
+                "name": "version incremented"
+            },
+            "location updated successfully": {
+                "fails": 0,
+                "name": "location updated successfully",
+                "path": "::location updated successfully",
+                "id": "7f25ab03b14daeaa8def0ce7e329ff65",
+                "passes": 8150
+            },
+            "location version incremented": {
+                "name": "location version incremented",
+                "path": "::location version incremented",
+                "id": "2426d88d86a5ec5efd995ac6eaec7e8e",
+                "passes": 8150,
+                "fails": 0
+            },
+            "plans list retrieved": {
+                "passes": 1664,
+                "fails": 0,
+                "name": "plans list retrieved",
+                "path": "::plans list retrieved",
+                "id": "f874beaf4b64bd6d8c6ca69b03dcdf8e"
+            },
+            "response is array": {
+                "name": "response is array",
+                "path": "::response is array",
+                "id": "415b02f3aa6f20fbc0a59dd13e254409",
+                "passes": 1664,
+                "fails": 0
+            },
+            "status is one of [204]": {
+                "passes": 8150,
+                "fails": 0,
+                "name": "status is one of [204]",
+                "path": "::status is one of [204]",
+                "id": "69c95fd3c489ed8e00d8fe73d233e6f5"
+            },
+            "plan deleted successfully": {
+                "fails": 0,
+                "name": "plan deleted successfully",
+                "path": "::plan deleted successfully",
+                "id": "065a386a9d49aeabb8866c4582c89f64",
+                "passes": 8150
+            }
+        }
+    }
+}

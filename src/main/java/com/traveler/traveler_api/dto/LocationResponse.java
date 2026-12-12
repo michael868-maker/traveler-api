@@ -1,6 +1,5 @@
 package com.traveler.traveler_api.dto;
 
-import com.traveler.traveler_api.entity.Location;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
@@ -21,22 +20,4 @@ public record LocationResponse(
         Integer version,
         OffsetDateTime createdAt
 ) {
-
-    public static LocationResponse from(Location location){
-        return new LocationResponse(
-                location.getId(),
-                location.getTravelPlan().getId(),
-                location.getName(),
-                location.getAddress(),
-                location.getLatitude(),
-                location.getLongitude(),
-                location.getVisitOrder(),
-                location.getArrivalDate(),
-                location.getDepartureDate(),
-                location.getBudget(),
-                location.getNotes(),
-                location.getVersion(),
-                location.getCreatedAt()
-        );
-    }
 }

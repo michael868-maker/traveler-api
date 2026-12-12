@@ -4,29 +4,33 @@ import com.traveler.traveler_api.cache.TravelPlanCache;
 import com.traveler.traveler_api.dto.LocationCreateRequest;
 import com.traveler.traveler_api.dto.LocationResponse;
 import com.traveler.traveler_api.dto.LocationUpdateRequest;
-import com.traveler.traveler_api.entity.Location;
-import com.traveler.traveler_api.entity.TravelPlan;
 import com.traveler.traveler_api.exception.BadRequestException;
 import com.traveler.traveler_api.exception.ConflictException;
-import java.math.BigDecimal;
 import com.traveler.traveler_api.exception.NotFoundException;
-import com.traveler.traveler_api.repository.LocationRepository;
+import com.traveler.traveler_api.repository.LocationJsonRepository;
 import com.traveler.traveler_api.repository.TravelPlanRepository;
 import com.traveler.traveler_api.shard.ShardKey;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
 
+/**
+ * Lab 8: locations live in the JSONB array travel_plans.locations.
+ * Every change first locks the plan row (SELECT ... FOR UPDATE), so changes of
+ * one plan document are serialized: this keeps visit_order unique and the
+ * optimistic locking (version of each location) correct.
+ */
 @Service
 public class LocationService {
-    private final LocationRepository locationRepository;
+    private final LocationJsonRepository locationRepository;
     private final TravelPlanRepository planRepository;
     private final TravelPlanCache planCache;
 
-    public LocationService(LocationRepository locationRepository, TravelPlanRepository planRepository,
+    public LocationService(LocationJsonRepository locationRepository, TravelPlanRepository planRepository,
                            TravelPlanCache planCache){
         this.locationRepository = locationRepository;
         this.planRepository = planRepository;
@@ -37,82 +41,73 @@ public class LocationService {
     public LocationResponse create(UUID planId, LocationCreateRequest req){
         checkTimes(req.arrivalDate(), req.departureDate());
 
-        Optional<TravelPlan> planOptional = planRepository.findByIdForUpdate(planId);
-        if (planOptional.isEmpty()) {
-            throw new NotFoundException("Travel plan not found");
-        }
-        TravelPlan plan = planOptional.get();
+        lockPlanOrThrow(planId);
 
-        int nextOrder = locationRepository.findMaxVisitOrder(planId) + 1;
-
-        Location location = new Location();
+        int nextOrder = locationRepository.maxVisitOrder(planId) + 1;
         // same last character as the plan id: the location stays in the plan's shard
-        location.setId(ShardKey.newIdInShardOf(planId));
-        location.setTravelPlan(plan);
-        location.setName(req.name().trim());
-        location.setAddress(req.address());
-        location.setLatitude(req.latitude());
-        location.setLongitude(req.longitude());
-        location.setVisitOrder(nextOrder);
-        location.setArrivalDate(req.arrivalDate());
-        location.setDepartureDate(req.departureDate());
-        location.setBudget(req.budget());
-        location.setNotes(req.notes());
+        UUID id = ShardKey.newIdInShardOf(planId);
 
-        Location saved = locationRepository.save(location);
+        locationRepository.add(planId, id, req.name().trim(), req.address(), req.latitude(), req.longitude(),
+                nextOrder, req.arrivalDate(), req.departureDate(), req.budget(), req.notes());
 
         planCache.evictAfterCommit(planId);
 
-        return LocationResponse.from(saved);
+        return getLocationOrThrow(id);
     }
 
     @Transactional
     public LocationResponse update(UUID id, LocationUpdateRequest req){
-        Location current = getLocationOrThrow(id);
-        UUID planId = current.getTravelPlan().getId();
+        UUID planId = getLocationOrThrow(id).travelPlanId();
+        lockPlanOrThrow(planId);
+        LocationResponse current = getLocationOrThrow(id);   // re-read under the lock
 
-        String name = current.getName();
+        String name = current.name();
         if (req.name() != null) {
             name = req.name().trim();
         }
-        String address = valueOrDefault(req.address(), current.getAddress());
-        BigDecimal latitude = valueOrDefault(req.latitude(), current.getLatitude());
-        BigDecimal longitude = valueOrDefault(req.longitude(), current.getLongitude());
-        Integer visitOrder = valueOrDefault(req.visitOrder(), current.getVisitOrder());
-        OffsetDateTime arrival = valueOrDefault(req.arrivalDate(), current.getArrivalDate());
-        OffsetDateTime departure = valueOrDefault(req.departureDate(), current.getDepartureDate());
-        BigDecimal budget = valueOrDefault(req.budget(), current.getBudget());
-        String notes = valueOrDefault(req.notes(), current.getNotes());
+        String address = valueOrDefault(req.address(), current.address());
+        BigDecimal latitude = valueOrDefault(req.latitude(), current.latitude());
+        BigDecimal longitude = valueOrDefault(req.longitude(), current.longitude());
+        Integer visitOrder = valueOrDefault(req.visitOrder(), current.visitOrder());
+        OffsetDateTime arrival = valueOrDefault(req.arrivalDate(), current.arrivalDate());
+        OffsetDateTime departure = valueOrDefault(req.departureDate(), current.departureDate());
+        BigDecimal budget = valueOrDefault(req.budget(), current.budget());
+        String notes = valueOrDefault(req.notes(), current.notes());
 
         checkTimes(arrival, departure);
 
-        int updatedRows = locationRepository.updateWithVersion(id, name, address, latitude,
+        int updatedRows = locationRepository.updateWithVersion(planId, id, name, address, latitude,
                 longitude, visitOrder, arrival, departure, budget, notes, req.version());
 
         if (updatedRows == 0) {
-            Integer currentVersion = null;
-            Optional<Location> fresh = locationRepository.findById(id);
-            if (fresh.isPresent()) {
-                currentVersion = fresh.get().getVersion();
-            }
-            throw new ConflictException("Conflict: location was modified by another user", currentVersion);
+            throw new ConflictException("Conflict: location was modified by another user", current.version());
+        }
+        // the old UNIQUE (travel_plan_id, visit_order) constraint, now checked under the plan lock
+        if (visitOrder != null && locationRepository.orderTaken(planId, visitOrder, id)) {
+            throw new ConflictException("Conflict: visit_order " + visitOrder + " is already used in this plan", null);
         }
 
         planCache.evictAfterCommit(planId);
 
-        return LocationResponse.from(getLocationOrThrow(id));
+        return getLocationOrThrow(id);
     }
 
     @Transactional
     public void delete(UUID id){
-        Location location = getLocationOrThrow(id);
-        UUID planId = location.getTravelPlan().getId();
-        locationRepository.delete(location);
+        UUID planId = getLocationOrThrow(id).travelPlanId();
+        lockPlanOrThrow(planId);
+        locationRepository.delete(planId, id);
         planCache.evictAfterCommit(planId);
     }
 
-    private Location getLocationOrThrow(UUID id){
-        Optional<Location> location = locationRepository.findById(id);
+    private void lockPlanOrThrow(UUID planId){
+        if (planRepository.findByIdForUpdate(planId).isEmpty()) {
+            throw new NotFoundException("Travel plan not found");
+        }
+    }
+
+    private LocationResponse getLocationOrThrow(UUID id){
+        Optional<LocationResponse> location = locationRepository.findById(id);
         if (location.isEmpty()) {
             throw new NotFoundException("Location not found");
         }

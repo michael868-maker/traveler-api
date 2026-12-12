@@ -1,6 +1,7 @@
 package com.traveler.traveler_api.service;
 
 import com.traveler.traveler_api.cache.TravelPlanCache;
+import com.traveler.traveler_api.dto.LocationResponse;
 import com.traveler.traveler_api.dto.TravelPlanCreateRequest;
 import com.traveler.traveler_api.dto.TravelPlanResponse;
 import com.traveler.traveler_api.dto.TravelPlanUpdateRequest;
@@ -8,6 +9,7 @@ import com.traveler.traveler_api.entity.TravelPlan;
 import com.traveler.traveler_api.exception.BadRequestException;
 import com.traveler.traveler_api.exception.ConflictException;
 import com.traveler.traveler_api.exception.NotFoundException;
+import com.traveler.traveler_api.repository.LocationJsonRepository;
 import com.traveler.traveler_api.repository.TravelPlanRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,6 +18,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -23,24 +26,29 @@ import java.util.UUID;
 public class TravelPlanService {
     private final TravelPlanRepository planRepository;
     private final TravelPlanCache planCache;
+    private final LocationJsonRepository locationRepository;
 
-    public TravelPlanService(TravelPlanRepository planRepository, TravelPlanCache planCache){
+    public TravelPlanService(TravelPlanRepository planRepository, TravelPlanCache planCache,
+                             LocationJsonRepository locationRepository){
         this.planRepository = planRepository;
         this.planCache = planCache;
+        this.locationRepository = locationRepository;
     }
 
     @Transactional(readOnly = true)
     public List<TravelPlanResponse> findAll(){
+        // one query for the locations of all plans of this shard (no N+1)
+        Map<UUID, List<LocationResponse>> locations = locationRepository.findAllByPlan();
         List<TravelPlanResponse> result = new ArrayList<>();
         for (TravelPlan plan : planRepository.findAll()) {
-            result.add(TravelPlanResponse.from(plan));
+            result.add(TravelPlanResponse.from(plan, locations.getOrDefault(plan.getId(), List.of())));
         }
         return result;
     }
 
     @Transactional(readOnly = true)
     public TravelPlanResponse findById(UUID id){
-        return TravelPlanResponse.from(getPlanOrThrow(id));
+        return toResponse(getPlanOrThrow(id));
     }
 
     @Transactional
@@ -58,7 +66,7 @@ public class TravelPlanService {
         plan.setIsPublic(req.isPublic());
 
         TravelPlan saved = planRepository.save(plan);
-        return TravelPlanResponse.from(saved);
+        return TravelPlanResponse.from(saved, List.of());
     }
 
     @Transactional
@@ -92,7 +100,7 @@ public class TravelPlanService {
 
         planCache.evictAfterCommit(id);
 
-        return TravelPlanResponse.from(getPlanOrThrow(id));
+        return toResponse(getPlanOrThrow(id));
     }
 
     @Transactional
@@ -104,6 +112,10 @@ public class TravelPlanService {
         planCache.evictAfterCommit(id);
 
         planRepository.deleteById(id);
+    }
+
+    private TravelPlanResponse toResponse(TravelPlan plan){
+        return TravelPlanResponse.from(plan, locationRepository.findByPlan(plan.getId()));
     }
 
     private TravelPlan getPlanOrThrow(UUID id){
