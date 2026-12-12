@@ -4,6 +4,8 @@ name: traveler
 # Each node holds 4 of the 16 shard databases (db_0..db_f), the list is in SHARD_DBS.
 # On the first start db/sharding/init_shards.sh creates these databases and
 # applies db/migrations to each of them.
+# db/sharding/init_registry.sh creates the shard registry (database shard_registry):
+# primary on postgres_00, replicas (logical replication) on postgres_01..03.
 # wal_level=logical is needed later for moving databases between nodes (rebalancing).
 x-shard-node: &shard-node
   image: postgres:16-alpine
@@ -52,6 +54,8 @@ services:
       POSTGRES_USER: ${DB_USER}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
       SHARD_DBS: "db_0 db_1 db_2 db_3"
+      NODE_NAME: postgres_00
+      REGISTRY_ROLE: primary
     volumes:
       - pgdata_00:/var/lib/postgresql/data
       - ./db/migrations:/docker-entrypoint-migrations:ro
@@ -65,10 +69,15 @@ services:
       POSTGRES_USER: ${DB_USER}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
       SHARD_DBS: "db_4 db_5 db_6 db_7"
+      NODE_NAME: postgres_01
+      REGISTRY_ROLE: replica
     volumes:
       - pgdata_01:/var/lib/postgresql/data
       - ./db/migrations:/docker-entrypoint-migrations:ro
       - ./db/sharding:/docker-entrypoint-initdb.d:ro
+    depends_on:
+      postgres_00:
+        condition: service_healthy
 
   postgres_02:
     <<: *shard-node
@@ -78,10 +87,15 @@ services:
       POSTGRES_USER: ${DB_USER}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
       SHARD_DBS: "db_8 db_9 db_a db_b"
+      NODE_NAME: postgres_02
+      REGISTRY_ROLE: replica
     volumes:
       - pgdata_02:/var/lib/postgresql/data
       - ./db/migrations:/docker-entrypoint-migrations:ro
       - ./db/sharding:/docker-entrypoint-initdb.d:ro
+    depends_on:
+      postgres_00:
+        condition: service_healthy
 
   postgres_03:
     <<: *shard-node
@@ -91,14 +105,19 @@ services:
       POSTGRES_USER: ${DB_USER}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
       SHARD_DBS: "db_c db_d db_e db_f"
+      NODE_NAME: postgres_03
+      REGISTRY_ROLE: replica
     volumes:
       - pgdata_03:/var/lib/postgresql/data
       - ./db/migrations:/docker-entrypoint-migrations:ro
       - ./db/sharding:/docker-entrypoint-initdb.d:ro
+    depends_on:
+      postgres_00:
+        condition: service_healthy
 
   # Spring Boot REST API (TravelerAPI): routes every request to one of the
   # 16 shard databases by the last character of the travel plan id.
-  # Connection strings of all shards are in shards/mapping.json.
+  # Connection strings of all shards are in the shard registry (table shards).
   web:
     build:
       context: .
@@ -109,10 +128,9 @@ services:
     environment:
       DB_USER: ${DB_USER}
       DB_PASSWORD: ${DB_PASSWORD}
-      SHARD_MAPPING_FILE: /app/shards/mapping.json
+      # Shard registry: primary first, then its replicas
+      SHARD_REGISTRY_URLS: jdbc:postgresql://postgres_00:5432/shard_registry,jdbc:postgresql://postgres_01:5432/shard_registry,jdbc:postgresql://postgres_02:5432/shard_registry,jdbc:postgresql://postgres_03:5432/shard_registry
       APP_CACHE_PLANS_ENABLED: ${CACHE_ENABLED:-false}
-    volumes:
-      - ./shards:/app/shards:ro
     ports:
       - "127.0.0.1:${APP_PORT:-8080}:8080"
     depends_on:
@@ -159,6 +177,8 @@ services:
     environment:
       PGUSER: ${DB_USER}
       PGPASSWORD: ${DB_PASSWORD}
+      # tools read/update the shard mapping in the registry on this node
+      REGISTRY_HOST: postgres_00
     volumes:
       - ./:/work
     networks:

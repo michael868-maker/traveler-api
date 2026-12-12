@@ -6,7 +6,7 @@
 #   docker compose run --rm tools tools/shard-sql.sh <file.sql>
 #
 # How it works (two-phase commit, PostgreSQL PREPARE TRANSACTION):
-#   Phase 1: for every database from shards/mapping.json open a connection,
+#   Phase 1: for every database from the shard registry open a connection,
 #            BEGIN, run the whole file, PREPARE TRANSACTION. A prepared
 #            transaction keeps all changes and locks but is not visible yet,
 #            and PostgreSQL guarantees that it can be committed later.
@@ -19,23 +19,18 @@
 set -uo pipefail
 
 FILE="${1:-}"
-MAPPING="${MAPPING_FILE:-shards/mapping.json}"
+source "$(dirname "$0")/mapping.sh"
 
 if [ -z "$FILE" ] || [ ! -f "$FILE" ]; then
   echo "Usage: shard-sql.sh <file.sql>   (file not found: '$FILE')"
   exit 2
 fi
-if [ ! -f "$MAPPING" ]; then
-  echo "Mapping file not found: $MAPPING"
-  exit 2
-fi
 
-# "0": "jdbc:postgresql://postgres_00:5432/db_0"  ->  0 postgres_00 5432 db_0
-mapfile -t SHARDS < <(grep -oE '"[0-9a-f]"[[:space:]]*:[[:space:]]*"jdbc:postgresql://[^"]+"' "$MAPPING" \
-  | sed -E 's#^"([0-9a-f])".*jdbc:postgresql://([^:/]+):([0-9]+)/([^"?]+).*#\1 \2 \3 \4#')
+mapfile -t SHARDS < <(load_mapping)
+echo "Shards from $(mapping_source)"
 
 if [ "${#SHARDS[@]}" -ne 16 ]; then
-  echo "Expected 16 shards in $MAPPING, found ${#SHARDS[@]}"
+  echo "Expected 16 shards in $(mapping_source), found ${#SHARDS[@]}"
   exit 2
 fi
 

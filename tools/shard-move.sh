@@ -15,11 +15,11 @@
 #      writes wait). The lock is held in one transaction until step 6.
 #   4. Wait until the target has received everything written before the lock,
 #      compare row counts, then drop the subscription: the target is now the master.
-#   5. Point the shard to the target node in shards/mapping.json.
+#   5. Point the shard to the target node in the shard registry (or mapping file).
 #   6. Signal the move in the old database: terminate its connections and rename
 #      its tables to *_moved (inside the locked transaction, committed after the
 #      mapping is updated). The application gets the error
-#      "relation does not exist" (42P01), re-reads mapping.json and continues
+#      "relation does not exist" (42P01), re-reads the mapping and continues
 #      with the new node.
 # The old database is kept (with *_moved tables) as a backup and can be dropped later.
 # ============================================================================
@@ -27,7 +27,7 @@ set -uo pipefail
 
 KEY="${1:-}"
 TARGET="${2:-}"
-MAPPING="${MAPPING_FILE:-shards/mapping.json}"
+source "$(dirname "$0")/mapping.sh"
 SYNC_TIMEOUT="${SYNC_TIMEOUT:-120}"
 export PGOPTIONS="${PGOPTIONS:--c lock_timeout=10s}"
 
@@ -39,12 +39,11 @@ T_HOST="${TARGET%%:*}"
 T_PORT=5432
 [[ "$TARGET" == *:* ]] && T_PORT="${TARGET##*:}"
 
-line=$(grep -oE "\"$KEY\"[[:space:]]*:[[:space:]]*\"jdbc:postgresql://[^\"]+\"" "$MAPPING")
-if [ -z "$line" ]; then
-  echo "Shard '$KEY' not found in $MAPPING"
+read -r _ S_HOST S_PORT DB <<< "$(load_mapping | grep "^$KEY ")"
+if [ -z "${DB:-}" ]; then
+  echo "Shard '$KEY' not found in $(mapping_source)"
   exit 2
 fi
-read -r S_HOST S_PORT DB <<< "$(echo "$line" | sed -E 's#.*jdbc:postgresql://([^:/]+):([0-9]+)/([^"?]+).*#\1 \2 \3#')"
 
 if [ "$S_HOST:$S_PORT" == "$T_HOST:$T_PORT" ]; then
   echo "Shard $KEY ($DB) is already on $T_HOST:$T_PORT"
@@ -151,12 +150,10 @@ tgt -c "DROP SUBSCRIPTION $NAME" || fail "DROP SUBSCRIPTION (old database stays 
 PROMOTED=1
 
 # ---- 5. mapping ----------------------------------------------------------------
-step "5. Update $MAPPING"
+step "5. Update the mapping: $(mapping_source)"
 NEW_URL="jdbc:postgresql://$T_HOST:$T_PORT/$DB"
-sed -E "s#(\"$KEY\"[[:space:]]*:[[:space:]]*\")jdbc:postgresql://[^\"]+(\")#\1$NEW_URL\2#" \
-    "$MAPPING" > "$MAPPING.tmp" && cat "$MAPPING.tmp" > "$MAPPING" && rm -f "$MAPPING.tmp" \
-    || fail "mapping update"
-grep "\"$KEY\"" "$MAPPING"
+save_mapping "$KEY" "$NEW_URL" || fail "mapping update"
+load_mapping | grep "^$KEY "
 
 # ---- 6b. commit: the rename becomes visible, the lock is released -------------
 step "6. Commit in the old database: its tables are now *_moved"
@@ -166,6 +163,6 @@ wait "$LOCKER_PID" 2>/dev/null
 src -c "DROP PUBLICATION $NAME" || echo "warning: could not drop publication $NAME"
 
 step "Done: shard $KEY ($DB) now lives on $T_HOST:$T_PORT"
-echo "The application re-reads $MAPPING on the first error from the old database"
+echo "The application re-reads the mapping on the first error from the old database"
 echo "(or immediately after: POST /shards/reload)."
 echo "Old copy with *_moved tables stays on $S_HOST; drop it when not needed: DROP DATABASE $DB;"

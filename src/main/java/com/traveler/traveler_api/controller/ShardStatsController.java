@@ -59,6 +59,7 @@ public class ShardStatsController {
         } finally {
             ShardContext.clear();
         }
+        result.put("mapping_source", mapping.source());
         result.put("total_plans", totalPlans);
         result.put("total_locations", totalLocations);
         return result;
