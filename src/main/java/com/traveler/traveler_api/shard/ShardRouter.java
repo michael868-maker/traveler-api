@@ -1,6 +1,8 @@
 package com.traveler.traveler_api.shard;
 
 import com.zaxxer.hikari.HikariDataSource;
+import com.zaxxer.hikari.metrics.micrometer.MicrometerMetricsTrackerFactory;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,6 +28,7 @@ public class ShardRouter {
     private final String user;
     private final String password;
     private final int poolSize;
+    private volatile MeterRegistry meterRegistry; // pool metrics per shard (Lab 7), set by ShardPoolMetrics
 
     private final ShardRoutingDataSource routing = new ShardRoutingDataSource();
     private final Map<String, String> urls = new HashMap<>();
@@ -48,6 +51,16 @@ public class ShardRouter {
 
     public DataSource dataSource(){
         return routing;
+    }
+
+    /** Publishes the metrics of all shard pools (and of pools created later) to Micrometer. */
+    public synchronized void bindMetrics(MeterRegistry registry){
+        this.meterRegistry = registry;
+        for (HikariDataSource ds : pools.values()) {
+            if (ds.getMetricsTrackerFactory() == null) {
+                ds.setMetricsTrackerFactory(new MicrometerMetricsTrackerFactory(registry));
+            }
+        }
     }
 
     /** Re-reads the mapping; returns the shard keys whose address has changed. */
@@ -91,6 +104,11 @@ public class ShardRouter {
         ds.setMaximumPoolSize(poolSize);
         ds.setMinimumIdle(1);
         ds.setTransactionIsolation("TRANSACTION_READ_COMMITTED");
+        MeterRegistry registry = meterRegistry;
+        if (registry != null) {
+            // hikaricp_* metrics with tag pool="shard-<key>" for Prometheus/Grafana
+            ds.setMetricsTrackerFactory(new MicrometerMetricsTrackerFactory(registry));
+        }
         return ds;
     }
 }

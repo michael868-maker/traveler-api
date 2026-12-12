@@ -45,6 +45,13 @@ x-shard-node: &shard-node
       max-size: "10m"
       max-file: "3"
 
+# Common settings of the postgres_exporter containers (Lab 7)
+x-pg-exporter: &pg-exporter
+  image: prometheuscommunity/postgres-exporter:v0.15.0
+  restart: unless-stopped
+  networks:
+    - traveler_network
+
 services:
   postgres_00:
     <<: *shard-node
@@ -166,6 +173,91 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  # ---- Lab 7: monitoring (Prometheus + Grafana) ----
+  # Metrics of the 4 shard nodes: one postgres_exporter per node
+  pg_exporter_00:
+    <<: *pg-exporter
+    container_name: traveler_pg_exporter_00
+    environment:
+      DATA_SOURCE_URI: postgres_00:5432/postgres?sslmode=disable
+      DATA_SOURCE_USER: ${DB_USER}
+      DATA_SOURCE_PASS: ${DB_PASSWORD}
+    depends_on:
+      postgres_00:
+        condition: service_healthy
+
+  pg_exporter_01:
+    <<: *pg-exporter
+    container_name: traveler_pg_exporter_01
+    environment:
+      DATA_SOURCE_URI: postgres_01:5432/postgres?sslmode=disable
+      DATA_SOURCE_USER: ${DB_USER}
+      DATA_SOURCE_PASS: ${DB_PASSWORD}
+    depends_on:
+      postgres_01:
+        condition: service_healthy
+
+  pg_exporter_02:
+    <<: *pg-exporter
+    container_name: traveler_pg_exporter_02
+    environment:
+      DATA_SOURCE_URI: postgres_02:5432/postgres?sslmode=disable
+      DATA_SOURCE_USER: ${DB_USER}
+      DATA_SOURCE_PASS: ${DB_PASSWORD}
+    depends_on:
+      postgres_02:
+        condition: service_healthy
+
+  pg_exporter_03:
+    <<: *pg-exporter
+    container_name: traveler_pg_exporter_03
+    environment:
+      DATA_SOURCE_URI: postgres_03:5432/postgres?sslmode=disable
+      DATA_SOURCE_USER: ${DB_USER}
+      DATA_SOURCE_PASS: ${DB_PASSWORD}
+    depends_on:
+      postgres_03:
+        condition: service_healthy
+
+  # Prometheus: scrapes the API (/actuator/prometheus) and the exporters every 5 s,
+  # evaluates alert rules. UI: http://localhost:9090
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    container_name: traveler_prometheus
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=7d"
+    volumes:
+      - ./monitoring/prometheus:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    networks:
+      - traveler_network
+
+  # Grafana with a ready dashboard (provisioned from monitoring/grafana).
+  # UI: http://localhost:3000  (admin / GRAFANA_PASSWORD from .env, default admin)
+  grafana:
+    image: grafana/grafana:11.1.0
+    container_name: traveler_grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/traveler.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - prometheus
+    networks:
+      - traveler_network
+
   # Command-line tools (not started by "docker compose up"):
   #   docker compose run --rm tools tools/shard-sql.sh <file.sql>
   # The project folder is mounted to /work, so paths are relative to the project root.
@@ -190,6 +282,9 @@ volumes:
   pgdata_01:
   pgdata_02:
   pgdata_03:
+  # Lab 7: monitoring data
+  prometheus_data:
+  grafana_data:
 
 networks:
   traveler_network:
