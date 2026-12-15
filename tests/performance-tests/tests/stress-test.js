@@ -12,6 +12,10 @@
  * Мінімальний think time (0.1-0.5 с), щоб кожен користувач створював
  * суттєве навантаження. Кожна сходинка позначається тегом level -
  * у підсумку k6 видно час відповіді та помилки окремо для кожної сходинки.
+ *
+ * Конфлікти запису (доопрацювання): кожна ітерація також редагує один із
+ * 50 спільних планів, які одночасно змінюють усі користувачі
+ * (GET -> PUT -> 409 -> GET -> PUT), див. utils/conflict-flow.js.
  * ============================================================================
  */
 
@@ -30,6 +34,14 @@ import {
     generateTravelPlan,
     generateLocation,
 } from '../utils/data-generator.js';
+import {
+    createSharedPlans,
+    editSharedPlan,
+    verifyAndDeleteSharedPlans,
+    conflictThresholds,
+} from '../utils/conflict-flow.js';
+
+const SHARED_PLANS = 50;
 
 // Test phases: end minute of each phase and its label
 const LEVELS = [
@@ -65,6 +77,7 @@ export const options = {
     ],
 
     thresholds: {
+        ...conflictThresholds(0.9),
         'http_req_duration': ['p(95)<2000'],
         'http_req_failed': ['rate<0.05'],
         ...levelThresholds,
@@ -86,7 +99,7 @@ function markLevel() {
     exec.vu.metrics.tags.level = name;
 }
 
-export default function () {
+export default function (data) {
     markLevel();
 
     const planData = generateTravelPlan();
@@ -120,6 +133,10 @@ export default function () {
         thinkTime(0.1, 0.3);
     }
 
+    // Edit a shared plan together with other users (conflicts 409 + retry)
+    editSharedPlan(data.sharedIds, 0.1, 0.3);
+    thinkTime(0.1, 0.3);
+
     deleteTravelPlan(plan.id);
     thinkTime(0.2, 0.5);
 }
@@ -129,4 +146,9 @@ export function setup() {
     console.log('STRESS TEST: 100 -> 200 -> 400 -> 600 -> 800 -> 1000 users,');
     console.log('then recovery at 50 users (18 min total)');
     console.log('='.repeat(80));
+    return { sharedIds: createSharedPlans(SHARED_PLANS) };
+}
+
+export function teardown(data) {
+    verifyAndDeleteSharedPlans(data.sharedIds);
 }
