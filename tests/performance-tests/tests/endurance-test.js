@@ -12,6 +12,10 @@
  *
  * Кожен 5-хвилинний відрізок позначається тегом window, тож у підсумку k6
  * видно, чи змінюється час відповіді з часом.
+ *
+ * Конфлікти запису (доопрацювання): кожна ітерація також редагує один із
+ * 5 спільних планів, які одночасно змінюють усі користувачі
+ * (GET -> PUT -> 409 -> GET -> PUT), див. utils/conflict-flow.js.
  * ============================================================================
  */
 
@@ -32,6 +36,14 @@ import {
     generateTravelPlan,
     generateLocation,
 } from '../utils/data-generator.js';
+import {
+    createSharedPlans,
+    editSharedPlan,
+    verifyAndDeleteSharedPlans,
+    conflictThresholds,
+} from '../utils/conflict-flow.js';
+
+const SHARED_PLANS = 5;
 
 // Time windows: end minute of each window and its label
 const WINDOWS = [
@@ -60,6 +72,7 @@ export const options = {
     ],
 
     thresholds: {
+        ...conflictThresholds(0.99),
         ...DEFAULT_THRESHOLDS,
         ...windowThresholds,
     },
@@ -80,7 +93,7 @@ function markWindow() {
     exec.vu.metrics.tags.window = name;
 }
 
-export default function () {
+export default function (data) {
     markWindow();
 
     // Sometimes the user looks at the list of plans first (20%)
@@ -122,6 +135,10 @@ export default function () {
         thinkTime(1, 2);
     }
 
+    // Edit a shared plan together with other users (conflicts 409 + retry)
+    editSharedPlan(data.sharedIds, 0.5, 1.5);
+    thinkTime(1, 2);
+
     getTravelPlan(plan.id);
     thinkTime(0.5, 1);
     deleteTravelPlan(plan.id);
@@ -133,4 +150,9 @@ export function setup() {
     console.log('='.repeat(80));
     console.log('ENDURANCE TEST: 5m ramp-up -> 30m at 100 users -> 5m ramp-down (40 min)');
     console.log('='.repeat(80));
+    return { sharedIds: createSharedPlans(SHARED_PLANS) };
+}
+
+export function teardown(data) {
+    verifyAndDeleteSharedPlans(data.sharedIds);
 }
