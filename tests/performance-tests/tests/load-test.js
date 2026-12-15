@@ -15,6 +15,10 @@
  *
  * Запити під час піку позначаються тегом phase:peak, щоб окремо отримати
  * середній час відповіді та рівень помилок саме при піковому навантаженні.
+ *
+ * Конфлікти запису (доопрацювання): кожна ітерація також редагує один із
+ * 5 спільних планів, які одночасно змінюють усі користувачі
+ * (GET -> PUT -> 409 -> GET -> PUT), див. utils/conflict-flow.js.
  * ============================================================================
  */
 
@@ -35,6 +39,14 @@ import {
     generateTravelPlan,
     generateLocation,
 } from '../utils/data-generator.js';
+import {
+    createSharedPlans,
+    editSharedPlan,
+    verifyAndDeleteSharedPlans,
+    conflictThresholds,
+} from '../utils/conflict-flow.js';
+
+const SHARED_PLANS = 5;
 
 const RAMP_UP_MS = 5 * 60 * 1000;   // 5 min
 const PEAK_END_MS = 15 * 60 * 1000; // 5 + 10 min
@@ -47,6 +59,7 @@ export const options = {
     ],
 
     thresholds: {
+        ...conflictThresholds(0.99),
         ...DEFAULT_THRESHOLDS,
         // Separate metrics for the peak phase (shown in the summary as own lines)
         'http_req_duration{phase:peak}': ['avg<500', 'p(95)<1000'],
@@ -66,7 +79,7 @@ function markPhase() {
     }
 }
 
-export default function () {
+export default function (data) {
     markPhase();
 
     // 1. Sometimes the user looks at the list of plans first (20%)
@@ -115,6 +128,10 @@ export default function () {
     }
 
     // 7. Final check and cleanup
+    // Edit a shared plan together with other users (conflicts 409 + retry)
+    editSharedPlan(data.sharedIds, 0.5, 1.5);
+    thinkTime(1, 2);
+
     getTravelPlan(plan.id);
     thinkTime(0.5, 1);
     deleteTravelPlan(plan.id);
@@ -126,4 +143,9 @@ export function setup() {
     console.log('='.repeat(80));
     console.log('LOAD TEST: 5m ramp-up -> 10m at 100 users -> 5m ramp-down (20 min)');
     console.log('='.repeat(80));
+    return { sharedIds: createSharedPlans(SHARED_PLANS) };
+}
+
+export function teardown(data) {
+    verifyAndDeleteSharedPlans(data.sharedIds);
 }
